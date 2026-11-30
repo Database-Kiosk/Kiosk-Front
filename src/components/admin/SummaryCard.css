@@ -32,3 +32,14 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* Three cards (sales, tables): always 3 equal columns in one row; one per row on very narrow screens. */
+.admin-summary-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 479px) {
+  .admin-summary-grid--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

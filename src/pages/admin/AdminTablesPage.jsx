@@ -14,9 +14,14 @@ import './AdminTablesPage.css';
 
 const ELAPSED_REFRESH_MS = 30000;
 
+// Confirm / notice popup. With onCancel it is a confirmation: "취소" gets the focus (Enter or Esc does not
+// confirm by accident) and only the confirm button runs onConfirm. warning: extra highlighted notice.
 function TablePopup({
   title,
   message,
+  warning,
+  confirmLabel = '확인',
+  danger = false,
   onConfirm,
   onCancel,
 }) {
@@ -37,7 +42,7 @@ function TablePopup({
       ref={dialogRef}
       className="table-popup"
       aria-labelledby="table-popup-title"
-      aria-describedby="table-popup-message"
+      aria-describedby={warning ? 'table-popup-message table-popup-warning' : 'table-popup-message'}
       onCancel={(event) => {
         event.preventDefault();
         (onCancel || onConfirm)();
@@ -45,6 +50,9 @@ function TablePopup({
     >
       <h2 id="table-popup-title">{title}</h2>
       <p id="table-popup-message">{message}</p>
+      {warning && (
+        <p id="table-popup-warning" className="admin-alert table-popup__warning">{warning}</p>
+      )}
 
       <div className="table-popup__actions">
         {onCancel && (
@@ -52,6 +60,7 @@ function TablePopup({
             type="button"
             className="admin-btn admin-btn--secondary"
             onClick={onCancel}
+            autoFocus
           >
             취소
           </button>
@@ -59,11 +68,11 @@ function TablePopup({
 
         <button
           type="button"
-          className="admin-btn admin-btn--secondary"
+          className={`admin-btn ${danger ? 'admin-btn--danger' : 'admin-btn--secondary'}`}
           onClick={onConfirm}
-          autoFocus
+          autoFocus={!onCancel}
         >
-          확인
+          {confirmLabel}
         </button>
       </div>
     </dialog>
@@ -158,14 +167,10 @@ function AdminTablesPage() {
 
       {status === 'success' && tables.length > 0 && (
         <>
-          <div className="admin-summary-grid">
+          <div className="admin-summary-grid admin-summary-grid--three">
             <SummaryCard label="전체 테이블" value={`${tables.length}개`} />
             <SummaryCard label="이용 중" value={`${inUse.length}개`} tone="accent" />
             <SummaryCard label="이용 가능" value={`${tables.length - inUse.length}개`} />
-            <SummaryCard
-              label="이용 중 테이블 주문 금액"
-              value={formatPrice(inUse.reduce((sum, table) => sum + (table.session?.total_price ?? 0), 0))}
-            />
           </div>
 
           <AdminTabs
@@ -263,6 +268,9 @@ function AdminTablesPage() {
         <TablePopup
           title="테이블 이용 완료"
           message={`테이블 ${confirmTable.table_id}번의 이용을 완료 처리할까요?`}
+          warning="이용 종료 시 고객의 장바구니와 현재 이용 내역이 초기화됩니다. 고객이 추가 주문을 준비 중인지 확인해 주세요."
+          confirmLabel="이용 종료"
+          danger
           onConfirm={handleConfirmClose}
           onCancel={() => setConfirmTable(null)}
         />
