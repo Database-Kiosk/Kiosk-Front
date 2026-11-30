@@ -52,9 +52,20 @@ function CartPage() {
             </div>
           </dl>
 
+          {cart.hasUnavailable && (
+            <p className="order-confirm__limit" role="alert">
+              판매가 중지된 메뉴가 있습니다. 해당 메뉴를 삭제한 뒤 주문해 주세요.
+            </p>
+          )}
+
           <BottomActionBar
             label={`${formatPrice(cart.totalPrice)} 주문하기`}
-            onClick={() => navigate(toPath('/order/confirm'))}
+            onClick={() => {
+              // The customer has seen the changed prices on this page.
+              cart.acknowledgePriceChanges();
+              navigate(toPath('/order/confirm'));
+            }}
+            disabled={cart.hasUnavailable}
             narrow
           />
         </>
