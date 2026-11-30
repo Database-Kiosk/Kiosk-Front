@@ -109,10 +109,9 @@ function AdminSalesPage() {
 
       {status === 'success' && summary.order_count > 0 && (
         <>
-          <div className="admin-summary-grid">
+          <div className="admin-summary-grid admin-summary-grid--three">
             <SummaryCard label={`${periodLabel} 매출`} value={formatPrice(summary.total_sales)} tone="accent" />
             <SummaryCard label="주문 수" value={`${numberFormatter.format(summary.order_count)}건`} />
-            <SummaryCard label="평균 주문 금액" value={formatPrice(summary.average_order_price)} />
             <SummaryCard label="판매 수량" value={`${numberFormatter.format(summary.quantity)}개`} />
           </div>
 
@@ -144,7 +143,8 @@ function AdminSalesPage() {
             </section>
 
             <section className="admin-card">
-              <h2 className="admin-card__title">메뉴별 판매</h2>
+              {/* Server order: total_sales DESC (then menu_id) */}
+              <h2 className="admin-card__title">메뉴별 판매 현황 (매출액 순)</h2>
               <div className="admin-table-wrap">
                 <table className="admin-table">
                   <thead>
@@ -160,7 +160,7 @@ function AdminSalesPage() {
                     {report.menus.map((menu, index) => {
                       const share = summary.total_sales > 0 ? menu.total_sales / summary.total_sales : 0;
                       return (
-                        <tr key={menu.menu_id}>
+                        <tr key={`${menu.menu_id}-${menu.menu_name}-${menu.category_name}`}>
                           <td>{index + 1}</td>
                           <td>
                             <span className="admin-sales__menu">{menu.menu_name}</span>

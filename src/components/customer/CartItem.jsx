@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import QuantityControl from './QuantityControl.jsx';
-import { getLineTotal } from '../../hooks/useCart.js';
+import { getLineTotal, getUnitPrice } from '../../hooks/useCart.js';
 import { formatOptionPrice, formatPrice } from '../../utils/format.js';
 import './CartItem.css';
 
@@ -40,6 +40,17 @@ function CartItem({ item, onQuantityChange, onRemove, readOnly = false }) {
           </button>
         )}
       </div>
+
+      {item.notice?.type === 'unavailable' && (
+        <p className="cart-item__notice cart-item__notice--unavailable" role="alert">
+          판매가 중지되어 주문할 수 없는 메뉴(또는 선택한 옵션)입니다. 삭제한 뒤 다시 담아 주세요.
+        </p>
+      )}
+      {item.notice?.type === 'price-changed' && (
+        <p className="cart-item__notice" role="status">
+          가격이 변경되었습니다. 1개 {formatPrice(item.notice.previous_unit_price)} → {formatPrice(getUnitPrice(item))}
+        </p>
+      )}
 
       {item.options.length > 0 && (
         <ul className="cart-item__options" aria-label="선택한 옵션">

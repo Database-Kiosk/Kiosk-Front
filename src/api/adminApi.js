@@ -16,7 +16,8 @@ export function describeAdminError(error, fallback) {
   return fallback;
 }
 
-// GET /api/admin/orders → every order (ended sessions included), newest first:
+// GET /api/admin/orders → every order (ended sessions included), newest first. With a date ('YYYY-MM-DD'):
+// that day's orders plus earlier orders still 접수 / 조리 중 (?date=…&include_pending=true).
 // [{ order_id, session_id, table_id, order_status, order_time, total_price,
 //    items: [{ order_detail_id, menu_id, menu_name, quantity, unit_price,
 //              options: [{ option_id, option_name, extra_price }] }] }]
@@ -77,8 +78,8 @@ export function fetchAdminMenus() {
 }
 
 // No menu_id: POST /api/admin/menus (multipart: `data` = menu JSON, optional `image` file).
-// With menu_id: PATCH /api/admin/menus/:menuId (JSON: menu fields and the existing options only;
-// is_active and the image are not sent — the server does not accept them on this route).
+// With menu_id: PATCH /api/admin/menus/:menuId (menu fields, version of the loaded menu, options: existing
+// ones with option_id + is_active, new ones without option_id; the menu's own is_active is not sent).
 // Both resolve with the saved menu returned by the server.
 export function saveMenu(menu, imageFile = null) {
   if (menu.menu_id != null) {
@@ -88,10 +89,12 @@ export function saveMenu(menu, imageFile = null) {
       price: menu.price,
       category_id: menu.category_id,
       description: menu.description,
+      version: menu.version,
       options: menu.options.map((option) => ({
         option_id: option.option_id,
         option_name: option.option_name,
         additional_price: option.additional_price,
+        is_active: option.is_active,
       })),
     };
 

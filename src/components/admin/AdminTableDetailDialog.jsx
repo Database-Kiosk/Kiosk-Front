@@ -6,7 +6,7 @@ import {
 } from '../../api/adminApi.js';
 import { useAdminData } from '../../hooks/useAdminData.js';
 import StatusBadge from './StatusBadge.jsx';
-import { formatPrice } from '../../utils/format.js';
+import { formatOptionPrice, formatPrice } from '../../utils/format.js';
 import { formatDateTime, parseDbDateTime } from '../../utils/dateTime.js';
 import './AdminTableDetailDialog.css';
 
@@ -198,7 +198,7 @@ function AdminTableDetailDialog({ tableId, table, onClose }) {
                                       >
                                         <span>+ {option.option_name}</span>
                                         <span>
-                                          +{formatPrice(
+                                          {formatOptionPrice(
                                             Number(option.extra_price),
                                           )}
                                         </span>

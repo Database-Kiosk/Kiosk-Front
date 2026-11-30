@@ -1,13 +1,13 @@
 import { useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import './PendingOrderNotice.css';
 
 // Shown on the confirm and payment pages while a previous order request is running ('in-flight')
 // or its result is unknown ('uncertain'). Payment stays blocked until the status is 'none'.
-// For 'uncertain', the customer must tick the checkbox and press the button (two explicit actions).
-// That only records the customer's own statement; it is not a server-side check.
-// Staff confirmation is the only reliable check for now: the order history page (#8) is not connected
-// to the server yet, so it is not offered here. Add a link to it once it shows real orders.
-function PendingOrderNotice({ status, onAcknowledge }) {
+// For 'uncertain', the customer is sent to the order history (server data of the current session) and
+// must tick the checkbox and press the button (two explicit actions) to order again. That only records
+// the customer's own statement; it is not a server-side check.
+function PendingOrderNotice({ status, onAcknowledge, historyPath }) {
   const [checked, setChecked] = useState(false);
   const checkboxId = useId();
 
@@ -24,8 +24,14 @@ function PendingOrderNotice({ status, onAcknowledge }) {
   return (
     <div className="pending-order pending-order--uncertain" role="alert">
       <p className="pending-order__text">
-        이전 주문의 접수 여부를 확인하지 못했습니다. 다시 주문하기 전에 직원에게 접수 여부를 확인해 주세요.
+        이전 주문의 접수 여부를 확인하지 못했습니다. 주문 내역에서 이전 주문이 있는지 먼저 확인해 주세요.
+        주문 내역에 있다면 이미 접수된 주문이므로 다시 주문하지 마세요.
       </p>
+      {historyPath && (
+        <Link className="order-btn order-btn--secondary pending-order__button" to={historyPath}>
+          주문 내역 확인
+        </Link>
+      )}
 
       <div className="pending-order__confirm">
         <input
@@ -34,7 +40,7 @@ function PendingOrderNotice({ status, onAcknowledge }) {
           checked={checked}
           onChange={(event) => setChecked(event.target.checked)}
         />
-        <label htmlFor={checkboxId}>직원을 통해 이전 주문이 접수되지 않은 것을 확인했습니다.</label>
+        <label htmlFor={checkboxId}>주문 내역 또는 직원을 통해 이전 주문이 접수되지 않은 것을 확인했습니다.</label>
       </div>
       <button
         type="button"

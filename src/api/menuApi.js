@@ -19,7 +19,8 @@ async function getJson(path) {
 
 // The server stores images in its own folder and returns paths like "/images/menus/{uuid}.webp".
 // Resolve them against the API server (not this page's origin). Full URLs stay as they are; null stays null.
-function resolveImageUrl(imageUrl) {
+// Also used by the admin menu screens.
+export function resolveImageUrl(imageUrl) {
   if (typeof imageUrl !== 'string' || imageUrl === '') return null;
   try {
     return new URL(imageUrl, API_BASE_URL).href;

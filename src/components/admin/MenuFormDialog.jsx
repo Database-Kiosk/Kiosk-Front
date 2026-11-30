@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { resolveImageUrl } from '../../api/menuApi.js';
 import './MenuFormDialog.css';
 
 // Menu add / edit dialog. Saving goes through onSave (AdminMenusPage → saveMenu in api/adminApi.js).
-// A photo can be chosen only when adding a menu; editing keeps the current image.
+// A photo can be chosen when adding and when editing; editing shows the current photo until a new one is
+// chosen, and keeps it when no new photo is chosen (the server deletes the old file after a replacement).
 // Limits follow DB/schema.sql: menu_name / option_name VARCHAR(100), prices INT ≥ 0.
 const NAME_MAX_LENGTH = 100;
 const PRICE_MAX = 2147483647;
@@ -13,7 +15,11 @@ const toDraft = (menu) => ({
   price: menu ? String(menu.price) : '',
   description: menu?.description ?? '',
   is_active: menu ? menu.is_active === 1 : true,
-  options: (menu?.options ?? []).map((option) => ({ ...option, additional_price: String(option.additional_price) })),
+  options: (menu?.options ?? []).map((option) => ({
+    ...option,
+    additional_price: String(option.additional_price),
+    is_active: option.is_active !== 0,
+  })),
 });
 
 const isPrice = (value) => /^\d+$/.test(value) && Number(value) <= PRICE_MAX;
@@ -24,11 +30,15 @@ function validate(draft) {
   else if (draft.menu_name.trim().length > NAME_MAX_LENGTH) errors.menu_name = `${NAME_MAX_LENGTH}자 이하로 입력하세요.`;
   if (draft.category_id === '') errors.category_id = '카테고리를 선택하세요.';
   if (!isPrice(draft.price)) errors.price = '가격은 0 이상의 숫자로 입력하세요.';
+  const seenNames = new Set();
   draft.options.forEach((option, index) => {
     const name = option.option_name.trim();
     if (name === '' || name.length > NAME_MAX_LENGTH || !isPrice(option.additional_price)) {
       errors[`option-${index}`] = `옵션 이름(${NAME_MAX_LENGTH}자 이하)과 0 이상의 추가 금액을 입력하세요.`;
+    } else if (seenNames.has(name.toLowerCase())) {
+      errors[`option-${index}`] = '같은 이름의 옵션이 이미 있습니다.';
     }
+    seenNames.add(name.toLowerCase());
   });
   return errors;
 }
@@ -43,6 +53,9 @@ function MenuFormDialog({ menu, categories, onClose, onSave }) {
   const [imagePreview, setImagePreview] = useState('');
   const [imageError, setImageError] = useState('');
   const isEdit = Boolean(menu);
+  // Current photo of the menu being edited (shown until a new photo is chosen).
+  const currentImage = isEdit ? resolveImageUrl(menu.image_url) : null;
+  const [currentImageFailed, setCurrentImageFailed] = useState(false);
   // Stable React keys for options added in this dialog (they have no option_id yet).
   const nextOptionKey = useRef(0);
 
@@ -59,7 +72,7 @@ function MenuFormDialog({ menu, categories, onClose, onSave }) {
   }));
   const addOption = () => {
     nextOptionKey.current += 1;
-    const option = { key: `new-${nextOptionKey.current}`, option_name: '', additional_price: '0' };
+    const option = { key: `new-${nextOptionKey.current}`, option_name: '', additional_price: '0', is_active: true };
     update('options', [...draft.options, option]);
   };
   const removeOption = (index) => update('options', draft.options.filter((_, i) => i !== index));
@@ -81,11 +94,13 @@ function MenuFormDialog({ menu, categories, onClose, onSave }) {
           price: Number(draft.price),
           description: draft.description.trim() || null,
           is_active: draft.is_active ? 1 : 0,
+          version: menu?.version,
 
           options: draft.options.map((option) => ({
             option_id: option.option_id,
             option_name: option.option_name.trim(),
             additional_price: Number(option.additional_price),
+            is_active: option.is_active ? 1 : 0,
           })),
         },
         imageFile,
@@ -214,6 +229,15 @@ const handleImageChange = (event) => {
               </p>
             )}
 
+            {!imagePreview && currentImage && !currentImageFailed && (
+              <img
+                className="admin-dialog__image"
+                src={currentImage}
+                alt="현재 메뉴 사진"
+                onError={() => setCurrentImageFailed(true)}
+              />
+            )}
+
             {imagePreview && (
               <img
                 src={imagePreview}
@@ -296,7 +320,8 @@ const handleImageChange = (event) => {
                     value={option.additional_price}
                     onChange={(e) => updateOption(index, 'additional_price', e.target.value)}
                   />
-                  {!isEdit && (
+                  {/* Saved options are never deleted (past orders refer to them): they are switched off. */}
+                  {option.option_id === undefined ? (
                     <button
                       type="button"
                       className="admin-btn admin-btn--danger"
@@ -304,16 +329,23 @@ const handleImageChange = (event) => {
                     >
                       삭제
                     </button>
+                  ) : (
+                    <label className="admin-dialog__check admin-dialog__option-active">
+                      <input
+                        type="checkbox"
+                        checked={option.is_active}
+                        onChange={(e) => updateOption(index, 'is_active', e.target.checked)}
+                      />
+                      판매
+                    </label>
                   )}
                 </div>
                 {errors[`option-${index}`] && <p className="admin-field__error">{errors[`option-${index}`]}</p>}
               </div>
             ))}
-            {!isEdit && (
-              <button type="button" className="admin-btn admin-btn--secondary" onClick={addOption}>
-                + 옵션 추가
-              </button>
-            )}
+            <button type="button" className="admin-btn admin-btn--secondary" onClick={addOption}>
+              + 옵션 추가
+            </button>
             
           </fieldset>
 

@@ -1,5 +1,5 @@
 import { Link, useOutletContext } from 'react-router-dom';
-import { formatPrice } from '../../utils/format.js';
+import { formatOptionPrice, formatPrice } from '../../utils/format.js';
 import './OrderHistoryPage.css';
 
 import { useEffect, useState } from 'react';
@@ -84,7 +84,7 @@ function OrderHistoryPage() {
         // message (e.g. "Failed to fetch") is not shown. A server answer keeps its message.
         let message;
         if (timedOut) {
-          message = '서버 응답이 늦어지고 있습니다. 잠시 후 다시 확인합니다.';
+          message = '서버 응답이 늦어지고 있습니다.';
         } else if (error.status === undefined) {
           message = '서버에 연결하지 못했습니다.';
         } else {
@@ -155,11 +155,11 @@ function OrderHistoryPage() {
       
 
       {status === 'loading' && (
-        <p role="status">주문 내역을 불러오는 중입니다.</p>
+        <p className="order-loading" role="status">주문 내역을 불러오는 중입니다.</p>
       )}
 
       {status === 'error' && (
-        <p role="alert">
+        <p className="order-error" role="alert">
           {history.message} 잠시 후 자동으로 다시 시도합니다.
         </p>
       )}
@@ -233,7 +233,7 @@ function OrderHistoryPage() {
                           {item.options.map((option) => (
                             <li key={option.option_id}>
                               + {option.option_name}
-                              {' '}({formatPrice(option.extra_price)})
+                              {' '}({formatOptionPrice(option.extra_price)})
                             </li>
                           ))}
                         </ul>

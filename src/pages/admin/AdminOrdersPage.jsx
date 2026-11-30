@@ -29,28 +29,22 @@ function sortForColumn(orders, status) {
     });
 }
 
-function getOrderLabel(order, today) {
-  const orderDate = order.order_time.slice(0, 10);
-  const label = `주문 #${order.daily_order_number ?? order.order_id}`;
-  return orderDate === today ? label : `${orderDate} ${label}`;
-}
-
 // Message for a failed status change. reload: the list is loaded again (another admin changed the order).
-function describeAdvanceError(error, orderLabel) {
+function describeAdvanceError(error, orderId) {
   if (error.status === 409) {
-    return { message: `${orderLabel}의 상태가 이미 변경되었습니다. 최신 주문 목록을 다시 불러옵니다.`, reload: true };
+    return { message: `주문 #${orderId}의 상태가 이미 변경되었습니다. 최신 주문 목록을 다시 불러옵니다.`, reload: true };
   }
   if (error.status === 404) {
-    return { message: `${orderLabel}을(를) 찾을 수 없습니다. 최신 주문 목록을 다시 불러옵니다.`, reload: true };
+    return { message: `주문 #${orderId}을(를) 찾을 수 없습니다. 최신 주문 목록을 다시 불러옵니다.`, reload: true };
   }
   // No answer: the server may have saved the change before the connection failed.
   if (error.timedOut) {
-    return { message: `${orderLabel}: 서버 응답이 없어 상태가 변경되었는지 알 수 없습니다. 목록을 새로고침해 주세요.` };
+    return { message: `주문 #${orderId}: 서버 응답이 없어 상태가 변경되었는지 알 수 없습니다. 목록을 새로고침해 주세요.` };
   }
   if (error.status === undefined) {
-    return { message: `${orderLabel}: 서버에 연결하지 못했습니다. 네트워크 상태를 확인한 뒤 목록을 새로고침해 주세요.` };
+    return { message: `주문 #${orderId}: 서버에 연결하지 못했습니다. 네트워크 상태를 확인한 뒤 목록을 새로고침해 주세요.` };
   }
-  return { message: describeAdminError(error, `${orderLabel}의 상태를 변경하지 못했습니다. 잠시 후 다시 시도해 주세요.`) };
+  return { message: describeAdminError(error, `주문 #${orderId}의 상태를 변경하지 못했습니다. 잠시 후 다시 시도해 주세요.`) };
 }
 
 function AdminOrdersPage() {
@@ -59,7 +53,7 @@ function AdminOrdersPage() {
   const { status, data: orders, error, retry, setData } = useAdminData(fetchAdminOrders, today);
   const [filter, setFilter] = useState('all');
   const [tableFilter, setTableFilter] = useState('all'); // 'all' or a table_id as a string (<select> value)
-  const [detailOrder, setDetailOrder] = useState(null);
+  const [detailOrderId, setDetailOrderId] = useState(null);
   // Orders with a status change in flight (several orders can change at once).
   const [busyOrderIds, setBusyOrderIds] = useState(() => new Set());
   // Same IDs, updated synchronously: blocks a second PATCH for an order before the disabled button renders.
@@ -76,7 +70,8 @@ function AdminOrdersPage() {
     retry();
   };
 
-  // PATCH /api/admin/orders/:orderId/status; merge the response to retain the daily order number.
+  // PATCH /api/admin/orders/:orderId/status; the card shows the order the server returned.
+  // An order of an earlier day leaves the list once it is delivered; today's delivered orders stay.
   const handleAdvance = async (order, nextStatus) => {
     const orderId = order.order_id;
     if (pendingOrderIds.current.has(orderId)) return;
@@ -91,7 +86,7 @@ function AdminOrdersPage() {
       setNow(currentTime);
       setData((list) =>
         list
-          .map((item) => (item.order_id === updated.order_id ? { ...item, ...updated } : item))
+          .map((item) => (item.order_id === updated.order_id ? updated : item))
           .filter((item) =>
             item.order_status !== '전달 완료' || item.order_time.slice(0, 10) === currentDate,
           ),
@@ -100,7 +95,7 @@ function AdminOrdersPage() {
       if (advanceError.status === 401) {
         setActionError({ message: describeAdminError(advanceError), loginExpired: true });
       } else {
-        const { message, reload } = describeAdvanceError(advanceError, getOrderLabel(order, today));
+        const { message, reload } = describeAdvanceError(advanceError, orderId);
         setActionError({ message });
         if (reload) handleRefresh();
       }
@@ -196,11 +191,10 @@ function AdminOrdersPage() {
                         <li key={order.order_id}>
                           <AdminOrderCard
                             order={order}
-                            orderLabel={getOrderLabel(order, today)}
                             now={now}
                             isBusy={busyOrderIds.has(order.order_id)}
                             onAdvance={handleAdvance}
-                            onOpenDetail={() => setDetailOrder(order)}
+                            onOpenDetail={setDetailOrderId}
                           />
                         </li>
                       ))}
@@ -214,13 +208,8 @@ function AdminOrdersPage() {
       )}
 
       {/* key: a new order starts with an empty dialog, never with the previous order's data. */}
-      {detailOrder !== null && (
-        <AdminOrderDetailDialog
-          key={detailOrder.order_id}
-          orderId={detailOrder.order_id}
-          orderLabel={getOrderLabel(detailOrder, today)}
-          onClose={() => setDetailOrder(null)}
-        />
+      {detailOrderId !== null && (
+        <AdminOrderDetailDialog key={detailOrderId} orderId={detailOrderId} onClose={() => setDetailOrderId(null)} />
       )}
     </>
   );

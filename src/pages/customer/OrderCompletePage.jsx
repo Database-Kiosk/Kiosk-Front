@@ -66,8 +66,8 @@ function OrderCompletePage() {
         <div className="order-complete__receipt">
           <dl className="order-complete__meta">
             <div className="order-complete__meta-row">
-              <dt>주문번호</dt>
-              <dd>{order.order_id}</dd>
+              <dt>주문 번호</dt>
+              <dd>#{order.order_id}</dd>
             </div>
             <div className="order-complete__meta-row">
               <dt>주문 시각</dt>

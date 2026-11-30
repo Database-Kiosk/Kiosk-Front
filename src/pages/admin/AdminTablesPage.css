@@ -125,3 +125,8 @@
   gap: 8px;
   margin-top: 24px;
 }
+/* Warning in the table close confirmation (uses the shared .admin-alert colors). */
+.table-popup p.table-popup__warning {
+  margin: 12px 0 0;
+  line-height: 1.5;
+}

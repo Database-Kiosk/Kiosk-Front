@@ -2,6 +2,7 @@ import { useLayoutEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useCart } from '../../hooks/useCart.js';
 import { useTable } from '../../hooks/useTable.js';
+import { useTableSessionSync } from '../../hooks/useTableSession.js';
 import './customer.css';
 import './OrderHistoryPage.css';
 
@@ -23,10 +24,13 @@ function OrderLayout() {
   // Child routes share this layout, so moving between them does not request again.
   const table = useTable(isValidTable ? tableId : null);
   const isTableFound = table.status === 'found';
+  const { pathname } = useLocation();
+
+  // Previous customer's cart / unconfirmed order on this device: cleared once their session has ended.
+  useTableSessionSync(isTableFound ? tableId : null, pathname, cart.removeSnapshot);
 
   // New page (menu → cart → confirm → complete): start at the top instead of keeping the
   // previous page's scroll position. Back/Forward (POP) keeps the browser's scroll restoration.
-  const { pathname } = useLocation();
   const navigationType = useNavigationType();
   useLayoutEffect(() => {
     if (navigationType !== 'POP') window.scrollTo(0, 0);

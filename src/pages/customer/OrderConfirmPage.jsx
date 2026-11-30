@@ -33,6 +33,10 @@ function OrderConfirmPage() {
   if (cart.items.length === 0) {
     return <Navigate to={toPath('/order')} replace />;
   }
+  // A menu that can no longer be ordered must be deleted on the cart page first.
+  if (cart.hasUnavailable) {
+    return <Navigate to={toPath('/order/cart')} replace />;
+  }
 
   return (
     <section className="order-section">
@@ -75,7 +79,11 @@ function OrderConfirmPage() {
         </p>
       )}
 
-      <PendingOrderNotice status={pendingOrder.status} onAcknowledge={pendingOrder.acknowledge} />
+      <PendingOrderNotice
+        status={pendingOrder.status}
+        onAcknowledge={pendingOrder.acknowledge}
+        historyPath={toPath('/order/history')}
+      />
 
       <BottomActionBar
         label={`${formatPrice(cart.totalPrice)} 결제하기`}

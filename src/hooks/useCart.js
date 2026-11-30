@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 // Customer cart state for one table.
 // - useReducer for state, sessionStorage ("kiosk-cart-table-{tableId}") so a refresh keeps the cart.
@@ -47,6 +47,17 @@ function sanitizeOptions(options) {
   return result.sort((a, b) => a.option_id - b.option_id);
 }
 
+// Notice shown on a cart item after the server rejected an order (409) and the cart was compared with the
+// latest menus: { type: 'unavailable' } (off sale / option gone) or
+// { type: 'price-changed', previous_unit_price }. Anything else → no notice.
+function sanitizeNotice(notice) {
+  if (notice?.type === 'unavailable') return { type: 'unavailable' };
+  if (notice?.type === 'price-changed' && isNonNegativeInt(notice.previous_unit_price)) {
+    return { type: 'price-changed', previous_unit_price: notice.previous_unit_price };
+  }
+  return null;
+}
+
 // Returns a clean cart item, or null if the data is invalid.
 function sanitizeCartItem(raw) {
   if (
@@ -69,15 +80,17 @@ function sanitizeCartItem(raw) {
     image_url: typeof raw.image_url === 'string' ? raw.image_url : null,
     options,
     quantity: clampQuantity(raw.quantity),
+    notice: sanitizeNotice(raw.notice),
   };
 }
 
 // Adds an item to the list; the same key merges into the existing item's quantity.
+// The added item's data (current menu prices, no notice) replaces the older copy.
 function mergeItem(items, item) {
   const index = items.findIndex((existing) => existing.key === item.key);
   if (index === -1) return [...items, item];
   return items.map((existing, i) =>
-    i === index ? { ...existing, quantity: clampQuantity(existing.quantity + item.quantity) } : existing,
+    i === index ? { ...item, quantity: clampQuantity(existing.quantity + item.quantity) } : existing,
   );
 }
 
@@ -105,6 +118,47 @@ export function createCartItem(menu, selectedOptionIds = [], quantity = 1) {
   const options = (menu.options ?? []).filter((option) => selected.has(option.option_id));
 
   return sanitizeCartItem({ ...menu, options, quantity });
+}
+
+/**
+ * Compares cart items with the latest menus (GET /api/menus: menus on sale only) and returns
+ * { items, changed, unavailable } — changed / unavailable are menu names.
+ * - menu not in the list (off sale) or a selected option gone → notice 'unavailable' (item kept, so the
+ *   customer sees what was removed from sale; ordering is blocked until it is deleted)
+ * - menu or option price differs → prices updated, notice 'price-changed' with the previous unit price
+ * Names and images are refreshed too. Option ids do not change, so the item keys stay the same.
+ */
+export function reconcileWithMenus(items, menus) {
+  const menuById = new Map(menus.map((menu) => [menu.menu_id, menu]));
+  const changed = [];
+  const unavailable = [];
+  const nextItems = items.map((item) => {
+    const menu = menuById.get(item.menu_id);
+    const menuOptions = new Map((menu?.options ?? []).map((option) => [option.option_id, option]));
+    if (!menu || menu.is_active !== 1 || item.options.some((option) => !menuOptions.has(option.option_id))) {
+      unavailable.push(item.menu_name);
+      return { ...item, notice: { type: 'unavailable' } };
+    }
+    const updated = {
+      ...item,
+      menu_name: menu.menu_name,
+      price: menu.price,
+      image_url: menu.image_url ?? null,
+      options: item.options.map((option) => {
+        const latest = menuOptions.get(option.option_id);
+        return { ...option, option_name: latest.option_name, additional_price: latest.additional_price };
+      }),
+    };
+    const previousUnitPrice = getUnitPrice(item);
+    if (getUnitPrice(updated) !== previousUnitPrice) {
+      changed.push(updated.menu_name);
+      // Keep the price the customer first saw if it changed more than once.
+      const firstSeen = item.notice?.type === 'price-changed' ? item.notice.previous_unit_price : previousUnitPrice;
+      return { ...updated, notice: { type: 'price-changed', previous_unit_price: firstSeen } };
+    }
+    return updated;
+  });
+  return { items: nextItems, changed, unavailable };
 }
 
 /* ---------- sessionStorage ---------- */
@@ -167,6 +221,29 @@ export function cartReducer(state, action) {
 
     case 'CLEAR':
       return { ...state, items: [] };
+
+    // Removes the quantities recorded in a snapshot ({ key, quantity }[]). Items added after the
+    // snapshot stay; for the same key only the newly added quantity is left.
+    case 'REMOVE_SNAPSHOT': {
+      const old = new Map(action.snapshot.map((item) => [item.key, item.quantity]));
+      return {
+        ...state,
+        items: state.items
+          .map((item) => ({ ...item, quantity: item.quantity - (old.get(item.key) ?? 0) }))
+          .filter((item) => item.quantity > 0),
+      };
+    }
+
+    // Items compared with the latest menus (reconcileWithMenus); keys are unchanged.
+    case 'REPLACE':
+      return { ...state, items: action.items.map(sanitizeCartItem).filter(Boolean) };
+
+    // The customer has seen the new prices (left the cart page to confirm the order).
+    case 'ACK_PRICE_CHANGES':
+      return {
+        ...state,
+        items: state.items.map((item) => (item.notice?.type === 'price-changed' ? { ...item, notice: null } : item)),
+      };
 
     default:
       return state;
@@ -231,5 +308,33 @@ export function useCart(tableId) {
     dispatch({ type: 'CLEAR' });
   }, []);
 
-  return { items, totalCount, totalPrice, addItem, updateQuantity, removeItem, clearCart };
+  // Latest items for callbacks that run after an await (the render closure may be older).
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  // Applies the latest menus to the cart and returns { changed, unavailable } (menu names).
+  const applyLatestMenus = useCallback((menus) => {
+    const result = reconcileWithMenus(itemsRef.current, menus);
+    dispatch({ type: 'REPLACE', items: result.items });
+    return { changed: result.changed, unavailable: result.unavailable };
+  }, []);
+
+  // Removes the items of a cart snapshot taken earlier (see useTableSessionSync).
+  const removeSnapshot = useCallback((snapshot) => {
+    dispatch({ type: 'REMOVE_SNAPSHOT', snapshot });
+  }, []);
+
+  const acknowledgePriceChanges = useCallback(() => {
+    dispatch({ type: 'ACK_PRICE_CHANGES' });
+  }, []);
+
+  // An item that can no longer be ordered blocks the order until the customer deletes it.
+  const hasUnavailable = items.some((item) => item.notice?.type === 'unavailable');
+
+  return {
+    items, totalCount, totalPrice, hasUnavailable,
+    addItem, updateQuantity, removeItem, clearCart, removeSnapshot, applyLatestMenus, acknowledgePriceChanges,
+  };
 }

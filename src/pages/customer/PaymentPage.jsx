@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import PendingOrderNotice from '../../components/customer/PendingOrderNotice.jsx';
+import { fetchMenus } from '../../api/menuApi.js';
 import { createOrder, MAX_ORDER_LINES } from '../../api/orderApi.js';
-import { saveCart } from '../../hooks/useCart.js';
+import { getUnitPrice, saveCart } from '../../hooks/useCart.js';
+import { bindSession } from '../../hooks/useTableSession.js';
 import {
   beginPendingOrder,
   getPendingOrderStatus,
@@ -15,7 +17,8 @@ import './PaymentPage.css';
 // Mock card payment. No real payment system is called.
 const MOCK_PAYMENT_MS = 2000;
 
-// Order request for POST /api/orders. Prices are not sent: the server computes them.
+// Order request for POST /api/orders. The server computes and saves the prices from the DB;
+// expected_unit_price (the unit price shown to the customer) only lets it reject a changed price (409).
 function buildOrderRequest(tableId, items) {
   return {
     table_id: tableId,
@@ -23,7 +26,40 @@ function buildOrderRequest(tableId, items) {
       menu_id: item.menu_id,
       option_ids: item.options.map((option) => option.option_id),
       quantity: item.quantity,
+      expected_unit_price: getUnitPrice(item),
     })),
+  };
+}
+
+const NOT_CHARGED = '주문과 결제는 처리되지 않았습니다.';
+const uniqueNames = (names) => [...new Set(names)].join(', ');
+
+// 409 (menu off sale or price changed): compare the cart with the latest menus, mark the affected items
+// and tell the customer which ones. If the menus cannot be loaded, the server message is shown.
+async function describeConflict(error, applyLatestMenus) {
+  try {
+    const menus = await fetchMenus();
+    if (Array.isArray(menus)) {
+      const { changed, unavailable } = applyLatestMenus(menus);
+      if (unavailable.length > 0) {
+        return {
+          message: `판매가 중지된 메뉴 또는 옵션이 있습니다: ${uniqueNames(unavailable)}. 장바구니에서 삭제한 뒤 다시 주문해 주세요. ${NOT_CHARGED}`,
+          toCart: true,
+        };
+      }
+      if (changed.length > 0) {
+        return {
+          message: `가격이 변경된 메뉴가 있습니다: ${uniqueNames(changed)}. 장바구니에서 변경된 금액을 확인한 뒤 다시 주문해 주세요. ${NOT_CHARGED}`,
+          toCart: true,
+        };
+      }
+    }
+  } catch {
+    // Menus not loaded: fall back to the server message.
+  }
+  return {
+    message: `${error.serverMessage ?? '주문할 수 없는 메뉴가 포함되어 있습니다.'} 장바구니를 확인해 주세요. ${NOT_CHARGED}`,
+    toCart: true,
   };
 }
 
@@ -40,8 +76,6 @@ function isCertainFailure(error) {
 // Message for a certain failure. `toCart`: the cart must be edited before ordering again.
 function describeFailure(error) {
   switch (error.status) {
-    case 409:
-      return { message: '판매가 중지된 메뉴가 포함되어 있습니다. 장바구니를 확인해 주세요.', toCart: true };
     case 400:
       return {
         message: error.serverMessage ?? '주문 정보가 올바르지 않습니다. 장바구니를 확인해 주세요.',
@@ -96,6 +130,8 @@ function PaymentPage() {
       const order = await createOrder(orderRequest);
       // 201: the order exists. Clean up even if the customer already left this page,
       // so the same items cannot be ordered twice (saveCart also covers an unmounted layout).
+      // The cart of this device now belongs to the order's table session.
+      bindSession(tableId, order?.session_id);
       cart.clearCart();
       saveCart(tableId, []);
       settlePendingOrder(tableId, 'settled');
@@ -109,9 +145,15 @@ function PaymentPage() {
       const certain = isCertainFailure(error);
       // Certain failure: nothing was saved. Unknown result: keep the marker (blocks re-ordering).
       settlePendingOrder(tableId, certain ? 'settled' : 'unknown');
+      // 409: update the cart even if the customer left this page (the layout keeps the cart).
+      const nextFailure = !certain
+        ? null
+        : error.status === 409
+          ? await describeConflict(error, cart.applyLatestMenus)
+          : describeFailure(error);
       inProgressRef.current = false;
       if (!mountedRef.current) return;
-      setFailure(certain ? describeFailure(error) : null);
+      setFailure(nextFailure);
       setStep('failed');
     }
   }
@@ -138,6 +180,8 @@ function PaymentPage() {
   // While the order request runs (and right after success, when the cart is already empty) stay here.
   if (step !== 'ordering') {
     if (cart.items.length === 0) return <Navigate to={toPath('/order')} replace />;
+    // An item that can no longer be ordered: back to the cart (after a 409 the message is shown first).
+    if (cart.hasUnavailable && step !== 'failed') return <Navigate to={toPath('/order/cart')} replace />;
     if (!cameFromConfirm || cart.items.length > MAX_ORDER_LINES) {
       return <Navigate to={toPath('/order/confirm')} replace />;
     }
@@ -146,6 +190,8 @@ function PaymentPage() {
   const isBusy = step === 'paying' || step === 'ordering';
   // A previous request (not this page's own running one) blocks payment.
   const isBlocked = !isBusy && pendingOrder.status !== 'none';
+  // The cart must be checked (changed price, item off sale, invalid item) before paying again.
+  const mustCheckCart = step === 'failed' && failure?.toCart === true;
 
   return (
     <section className="order-section">
@@ -180,7 +226,11 @@ function PaymentPage() {
       )}
 
       {isBlocked && (
-        <PendingOrderNotice status={pendingOrder.status} onAcknowledge={pendingOrder.acknowledge} />
+        <PendingOrderNotice
+          status={pendingOrder.status}
+          onAcknowledge={pendingOrder.acknowledge}
+          historyPath={toPath('/order/history')}
+        />
       )}
 
       {step === 'failed' && failure && !isBlocked && (
@@ -214,7 +264,7 @@ function PaymentPage() {
           type="button"
           className="order-btn order-btn--primary"
           onClick={handlePay}
-          disabled={isBusy || isBlocked}
+          disabled={isBusy || isBlocked || mustCheckCart}
         >
           {isBusy ? '결제 진행 중…' : step === 'failed' ? '다시 결제하기' : `${formatPrice(cart.totalPrice)} 결제하기`}
         </button>

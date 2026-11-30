@@ -116,3 +116,21 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Sale switch of a saved option (edit dialog). */
+.admin-dialog__option-active {
+  flex: 0 0 auto;
+  min-height: 0;
+  white-space: nowrap;
+}
+
+/* Current photo in the edit dialog (same size as the new-photo preview). */
+.admin-dialog__image {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: 160px;
+  margin-top: 12px;
+  border-radius: 12px;
+  object-fit: cover;
+}
