@@ -16,7 +16,8 @@ export function describeAdminError(error, fallback) {
   return fallback;
 }
 
-// GET /api/admin/orders → every order (ended sessions included), newest first:
+// GET /api/admin/orders → every order (ended sessions included), newest first. With a date ('YYYY-MM-DD'):
+// that day's orders plus earlier orders still 접수 / 조리 중 (?date=…&include_pending=true).
 // [{ order_id, session_id, table_id, order_status, order_time, total_price,
 //    items: [{ order_detail_id, menu_id, menu_name, quantity, unit_price,
 //              options: [{ option_id, option_name, extra_price }] }] }]
