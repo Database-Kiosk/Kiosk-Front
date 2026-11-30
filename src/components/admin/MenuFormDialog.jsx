@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { resolveImageUrl } from '../../api/menuApi.js';
 import './MenuFormDialog.css';
 
 // Menu add / edit dialog. Saving goes through onSave (AdminMenusPage → saveMenu in api/adminApi.js).
-// A photo can be chosen only when adding a menu; editing keeps the current image.
+// A photo can be chosen when adding and when editing; editing shows the current photo until a new one is
+// chosen, and keeps it when no new photo is chosen (the server deletes the old file after a replacement).
 // Limits follow DB/schema.sql: menu_name / option_name VARCHAR(100), prices INT ≥ 0.
 const NAME_MAX_LENGTH = 100;
 const PRICE_MAX = 2147483647;
@@ -51,6 +53,9 @@ function MenuFormDialog({ menu, categories, onClose, onSave }) {
   const [imagePreview, setImagePreview] = useState('');
   const [imageError, setImageError] = useState('');
   const isEdit = Boolean(menu);
+  // Current photo of the menu being edited (shown until a new photo is chosen).
+  const currentImage = isEdit ? resolveImageUrl(menu.image_url) : null;
+  const [currentImageFailed, setCurrentImageFailed] = useState(false);
   // Stable React keys for options added in this dialog (they have no option_id yet).
   const nextOptionKey = useRef(0);
 
@@ -222,6 +227,15 @@ const handleImageChange = (event) => {
               <p className="admin-field__error" role="alert">
                 {imageError}
               </p>
+            )}
+
+            {!imagePreview && currentImage && !currentImageFailed && (
+              <img
+                className="admin-dialog__image"
+                src={currentImage}
+                alt="현재 메뉴 사진"
+                onError={() => setCurrentImageFailed(true)}
+              />
             )}
 
             {imagePreview && (

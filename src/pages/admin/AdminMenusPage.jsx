@@ -6,8 +6,8 @@ import AdminTabs from '../../components/admin/AdminTabs.jsx';
 import MenuFormDialog from '../../components/admin/MenuFormDialog.jsx';
 import { describeAdminError, fetchAdminMenus, saveMenu, setMenuActive } from '../../api/adminApi.js';
 import { useAdminData } from '../../hooks/useAdminData.js';
-import { formatPrice } from '../../utils/format.js';
-import { API_BASE_URL } from '../../config/env.js';
+import { resolveImageUrl } from '../../api/menuApi.js';
+import { formatOptionPrice, formatPrice } from '../../utils/format.js';
 import './AdminMenusPage.css';
 
 // Menu list for admins: menus off sale are listed too. There is no delete button on purpose:
@@ -152,7 +152,7 @@ function AdminMenusPage() {
                             {menu.image_url ? (
                               <img
                                 className="admin-menus__thumb"
-                                src={`${API_BASE_URL.replace(/\/$/, '')}${menu.image_url}`}
+                                src={resolveImageUrl(menu.image_url)}
                                 alt={`${menu.menu_name} 사진`}
                                 style={{ objectFit: 'cover' }}
                               />
@@ -175,7 +175,7 @@ function AdminMenusPage() {
                         <td className="admin-menus__options">
                           {menu.options.length > 0
                             ? menu.options
-                                .map((option) => `${option.option_name} (+${formatPrice(option.additional_price)})${
+                                .map((option) => `${option.option_name} (${formatOptionPrice(option.additional_price)})${
                                   option.is_active === 0 ? ' [판매 중지]' : ''}`)
                                 .join(', ')
                             : '-'}
