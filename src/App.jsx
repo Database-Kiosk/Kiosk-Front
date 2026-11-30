@@ -19,7 +19,7 @@ import './App.css';
 function App() {
   return (
     <Routes>
-      {/* Development guide */}
+      {/* Main page: customer order entry (table number) and admin login entry */}
       <Route path="/" element={<HomePage />} />
 
       {/* Customer (all routes keep ?table=N) */}
