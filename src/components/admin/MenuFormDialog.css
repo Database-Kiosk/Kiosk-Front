@@ -116,3 +116,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Sale switch of a saved option (edit dialog). */
+.admin-dialog__option-active {
+  flex: 0 0 auto;
+  min-height: 0;
+  white-space: nowrap;
+}

@@ -43,7 +43,7 @@ function CartItem({ item, onQuantityChange, onRemove, readOnly = false }) {
 
       {item.notice?.type === 'unavailable' && (
         <p className="cart-item__notice cart-item__notice--unavailable" role="alert">
-          판매가 중지되어 주문할 수 없는 메뉴입니다. 삭제한 뒤 주문해 주세요.
+          판매가 중지되어 주문할 수 없는 메뉴(또는 선택한 옵션)입니다. 삭제한 뒤 다시 담아 주세요.
         </p>
       )}
       {item.notice?.type === 'price-changed' && (

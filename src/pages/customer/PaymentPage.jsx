@@ -43,7 +43,7 @@ async function describeConflict(error, applyLatestMenus) {
       const { changed, unavailable } = applyLatestMenus(menus);
       if (unavailable.length > 0) {
         return {
-          message: `판매가 중지된 메뉴가 있습니다: ${uniqueNames(unavailable)}. 장바구니에서 삭제한 뒤 다시 주문해 주세요. ${NOT_CHARGED}`,
+          message: `판매가 중지된 메뉴 또는 옵션이 있습니다: ${uniqueNames(unavailable)}. 장바구니에서 삭제한 뒤 다시 주문해 주세요. ${NOT_CHARGED}`,
           toCart: true,
         };
       }

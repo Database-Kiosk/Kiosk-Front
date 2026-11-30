@@ -54,7 +54,7 @@ function CartPage() {
 
           {cart.hasUnavailable && (
             <p className="order-confirm__limit" role="alert">
-              판매가 중지된 메뉴가 있습니다. 해당 메뉴를 삭제한 뒤 주문해 주세요.
+              판매가 중지된 메뉴 또는 옵션이 있습니다. 해당 항목을 삭제한 뒤 주문해 주세요.
             </p>
           )}
 

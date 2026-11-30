@@ -160,7 +160,7 @@ function AdminSalesPage() {
                     {report.menus.map((menu, index) => {
                       const share = summary.total_sales > 0 ? menu.total_sales / summary.total_sales : 0;
                       return (
-                        <tr key={menu.menu_id}>
+                        <tr key={`${menu.menu_id}-${menu.menu_name}-${menu.category_name}`}>
                           <td>{index + 1}</td>
                           <td>
                             <span className="admin-sales__menu">{menu.menu_name}</span>

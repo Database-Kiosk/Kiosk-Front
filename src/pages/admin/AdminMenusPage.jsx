@@ -67,7 +67,15 @@ function AdminMenusPage() {
 };
 
   const handleSave = async (menu, imageFile) => {
-    const savedMenu = await saveMenu(menu, imageFile);
+    let savedMenu;
+    try {
+      savedMenu = await saveMenu(menu, imageFile);
+    } catch (error) {
+      // 409: another admin saved this menu first. Reload the list so the next edit starts from the
+      // latest data; the dialog shows the server message.
+      if (error.status === 409) retry();
+      throw error;
+    }
 
     replaceMenu(savedMenu);
     setDialog(null);
@@ -167,7 +175,8 @@ function AdminMenusPage() {
                         <td className="admin-menus__options">
                           {menu.options.length > 0
                             ? menu.options
-                                .map((option) => `${option.option_name} (+${formatPrice(option.additional_price)})`)
+                                .map((option) => `${option.option_name} (+${formatPrice(option.additional_price)})${
+                                  option.is_active === 0 ? ' [판매 중지]' : ''}`)
                                 .join(', ')
                             : '-'}
                         </td>
